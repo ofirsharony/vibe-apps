@@ -772,61 +772,43 @@
         tail.end.add(c);
       }
     }
-    // Dragon king: four legs, bat wings with gold bones, back-swept horns, a spine ridge and a spade on the tail.
+    // Dragon king: heavy four-legged dragon with three necks and horned heads, back spines and a spade on the tail.
+    // Only the middle head is d.hd, so only it blinks, moves and breathes fire; the side heads are static.
     function extrasDragon({ body, neck, tail, hd, mats, s }) {
-      const { L, H, W } = s.body;
-      const memb = new THREE.MeshStandardMaterial({ color: mats.main.color.clone().lerp(mats.accent.color, 0.35), roughness: 0.55, flatShading: true, side: THREE.DoubleSide });
-      const bone = (parent, [ax, ay], [bx, by], r) => {
-        const len = Math.hypot(bx - ax, by - ay);
-        const m = mesh(new THREE.CylinderGeometry(r * 0.55, r, len, 6), mats.accent, (ax + bx) / 2, (ay + by) / 2, 0);
-        m.rotation.z = Math.atan2(by - ay, bx - ax) - Math.PI / 2;
-        parent.add(m);
-      };
-      const root = [0.3, 0], elbow = [-0.2, 1.7], tips = [[-2.3, 2.5], [-2.45, 1.5], [-2.05, 0.6], [-1.2, 0]];
-      for (const sgn of [-1, 1]) {
-        const wing = new THREE.Group();
-        wing.position.set(L * 0.18, H * 0.38, sgn * W * 0.3);
-        wing.rotation.set(sgn * 0.85, 0, 0.1);
-        const sh = new THREE.Shape();
-        sh.moveTo(...root);
-        sh.lineTo(...elbow);
-        sh.lineTo(...tips[0]);
-        // Scalloped trailing edge: each curve between finger tips bends in toward the wing root.
-        for (let i = 1; i < tips.length; i++) {
-          const [ax, ay] = tips[i - 1], [bx, by] = tips[i];
-          const mx = (ax + bx) / 2, my = (ay + by) / 2;
-          sh.quadraticCurveTo(mx + (-0.6 - mx) * 0.3, my + (1.0 - my) * 0.3, bx, by);
+      const horns = (h, len) => {
+        for (const sgn of [-1, 1]) {
+          const m = mesh(new THREE.ConeGeometry(0.09 * len / 0.85, len, 6), mats.accent, h.skullL * 0.12, s.head.h * 0.42, sgn * s.head.w * 0.3);
+          m.rotation.set(sgn * 0.3, 0, 1.15);
+          h.g.add(m);
         }
-        sh.lineTo(...root);
-        wing.add(mesh(new THREE.ShapeGeometry(sh, 6), memb));
-        bone(wing, root, elbow, 0.1);
-        for (const t of tips.slice(0, 3)) bone(wing, elbow, t, 0.06);
-        const claw = mesh(new THREE.ConeGeometry(0.07, 0.3, 6), mats.claw, elbow[0], elbow[1] + 0.12, 0);
-        wing.add(claw);
-        body.add(wing);
-      }
-      for (const sgn of [-1, 1]) {
-        const horn = mesh(new THREE.ConeGeometry(0.09, 0.85, 6), mats.accent, hd.skullL * 0.12, s.head.h * 0.42, sgn * s.head.w * 0.3);
-        horn.rotation.set(sgn * 0.3, 0, 1.15);
-        hd.g.add(horn);
-        const cheek = mesh(new THREE.ConeGeometry(0.05, 0.3, 5), mats.accent, hd.skullL * 0.2, -s.head.h * 0.1, sgn * s.head.w * 0.5);
-        cheek.rotation.set(sgn * 1.2, 0, 1.2);
-        hd.g.add(cheek);
-      }
+      };
       const spike = (parent, x, y, r) => {
         const m = mesh(new THREE.ConeGeometry(r * 0.45, r * 1.6, 5), mats.accent, x, y, 0);
         m.rotation.z = 0.45;
         parent.add(m);
       };
-      neck.groups.forEach((g, i) => spike(g, neck.seg * 0.5, lerp(s.neck.r0, s.neck.r1, i / neck.groups.length) * 0.9, 0.22));
+      horns(hd, 0.85);
+      neck.groups.forEach((g, i) => spike(g, neck.seg * 0.5, lerp(s.neck.r0, s.neck.r1, i / neck.groups.length) * 0.9, 0.2));
+      const { L, H } = s.body;
       for (let x = L * 0.38; x > -L * 0.45; x -= 0.45) {
         const nx = x / (L / 2);
-        spike(body, x, (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.05, 0.28);
+        spike(body, x, (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.05, 0.26);
       }
       tail.groups.forEach((g, i) => {
         const r = lerp(s.tail.r0, s.tail.r1, i / tail.groups.length);
         spike(g, -tail.seg * 0.5, r * 0.9, 0.1 + r * 0.3);
       });
+      for (const sgn of [-1, 1]) {
+        const nk = chain({ ...s.neck, count: 4, length: 1.9, pitch0: 40 * DEG, dir: 1, mat: mats.main });
+        nk.root.position.set(s.neck.attach[0] - 0.15, s.neck.attach[1] - 0.05, sgn * 0.55);
+        nk.root.rotation.y = -sgn * 0.55;
+        body.add(nk.root);
+        const h = head({ ...s.head, mats });
+        h.g.rotation.z = s.head.pitch - (40 * DEG + s.neck.bend * 3);
+        nk.end.add(h.g);
+        horns(h, 0.6);
+        nk.groups.forEach((g) => spike(g, nk.seg * 0.5, s.neck.r0 * 0.85, 0.19));
+      }
       const spade = mesh(new THREE.OctahedronGeometry(0.4), mats.accent, -0.3, 0, 0);
       spade.scale.set(1.2, 0.12, 0.8);
       tail.end.add(spade);
@@ -937,13 +919,13 @@
       k: {
         id: 'dragon', sound: 'roar',
         spec: {
-          body: { L: 3.6, H: 1.9, W: 1.8, y: 2.6, tilt: 12 * DEG },
-          neck: { count: 5, length: 2.4, r0: 0.6, r1: 0.38, pitch0: 45 * DEG, bend: -7 * DEG, attach: [1.6, 0.3] },
-          head: { len: 1.5, h: 0.65, w: 0.62, snout: 0.55, taper: 0.55, teeth: true, eye: 0.07, pitch: -22 * DEG },
-          tail: { count: 10, length: 6.0, r0: 0.6, r1: 0.05, pitch0: -4 * DEG, bend: 1.5 * DEG, attach: [-1.7, 0.1] },
+          body: { L: 3.4, H: 2.1, W: 2.2, y: 2.3, tilt: 8 * DEG },
+          neck: { count: 5, length: 2.3, r0: 0.55, r1: 0.36, pitch0: 50 * DEG, bend: -8 * DEG, attach: [1.5, 0.35] },
+          head: { len: 1.3, h: 0.6, w: 0.56, snout: 0.55, taper: 0.55, teeth: true, eye: 0.07, pitch: -20 * DEG },
+          tail: { count: 10, length: 6.0, r0: 0.65, r1: 0.05, pitch0: -4 * DEG, bend: 1.5 * DEG, attach: [-1.6, 0.1] },
           legs: [
-            { x: -1.0, y: 2.2, z: 0.7, thick: 0.36, a1: 20 * DEG, a2: -40 * DEG, footH: 0.25, toes: 3 },
-            { x: 1.1, y: 2.3, z: 0.65, thick: 0.3, a1: 5 * DEG, a2: -12 * DEG, footH: 0.22, toes: 3, fore: true },
+            { x: -0.95, y: 1.95, z: 0.85, thick: 0.4, a1: 20 * DEG, a2: -40 * DEG, footH: 0.25, toes: 3 },
+            { x: 1.0, y: 2.0, z: 0.8, thick: 0.34, a1: 5 * DEG, a2: -12 * DEG, footH: 0.22, toes: 3, fore: true },
           ],
         },
         extras: extrasDragon,
