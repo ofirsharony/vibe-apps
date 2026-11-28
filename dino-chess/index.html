@@ -695,41 +695,141 @@
         g.add(mesh(new THREE.SphereGeometry(s.neck.r0 * (1.25 - i * 0.12), 8, 6), mats.belly, s.neck.length / s.neck.count * 0.4, 0, 0));
       });
     }
-    // Godzilla: upright kaiju with three rows of jagged dorsal plates from the shoulders down the tail. The plates use their
-    // own glowing blue material, so restyle() does not swap them to gold.
-    function plateGeo(w, h) {
+    // Godzilla queen (Atomic Ember): jagged plates glow red-orange, the mouth burns, the eyes glow red. The glow materials
+    // are not in restyle()'s swap map, so they stay on both colors.
+    function leafGeo(w, h) {
       const sh = new THREE.Shape();
-      const pts = [[-0.5, 0], [-0.45, 0.35], [-0.22, 0.4], [-0.3, 0.7], [-0.08, 0.72], [0, 1], [0.08, 0.72], [0.3, 0.7], [0.22, 0.4], [0.45, 0.35], [0.5, 0]];
+      const pts = [[-0.5, 0], [-0.42, 0.3], [-0.2, 0.32], [-0.34, 0.62], [-0.1, 0.6], [0, 1], [0.1, 0.6], [0.34, 0.62], [0.2, 0.32], [0.42, 0.3], [0.5, 0]];
       sh.moveTo(pts[0][0] * w, 0);
       for (const [x, y] of pts.slice(1)) sh.lineTo(x * w, y * h);
       sh.closePath();
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false });
-      g.translate(0, 0, -0.03);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 1 });
+      g.translate(0, 0, -0.02);
       return g;
     }
-    function extrasGodzilla({ body, tail, hd, mats, s }) {
+    // Three plate rows on the back, biggest mid-back, plus one row down the tail.
+    function backPlates({ body, tail, s }, makePlate, lean) {
       const { L, H, W } = s.body;
-      const plate = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, emissive: 0x2a8cff, emissiveIntensity: 0.55, flatShading: true, roughness: 0.4, side: THREE.DoubleSide });
-      const add = (parent, x, y, z, size, lean) => {
-        const m = mesh(plateGeo(size * 0.8, size), plate, x, y, z);
-        m.rotation.x = lean;
-        parent.add(m);
-      };
-      for (let i = 0; i < 6; i++) {
-        const t = i / 5, x = lerp(L * 0.32, -L * 0.42, t);
-        const nx = x / (L / 2), yy = (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.05;
-        const size = 0.55 + 0.45 * Math.sin(Math.PI * (0.25 + 0.6 * t));
-        add(body, x, yy, 0, size, 0);
-        for (const sgn of [-1, 1]) add(body, x + 0.15, yy - 0.12, sgn * W * 0.14, size * 0.7, sgn * 0.35);
+      const count = 7;
+      for (let i = 0; i < count; i++) {
+        const t = i / (count - 1), x = lerp(L * 0.34, -L * 0.44, t);
+        const nx = x / (L / 2), yy = (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.06;
+        const size = 0.5 + 0.55 * Math.sin(Math.PI * (0.2 + 0.65 * t));
+        const m = makePlate(size);
+        m.position.set(x, yy, 0);
+        m.rotation.z = lean;
+        body.add(m);
+        for (const sgn of [-1, 1]) {
+          const sm = makePlate(size * 0.7);
+          sm.position.set(x + 0.14, yy - 0.14, sgn * W * 0.15);
+          sm.rotation.set(sgn * 0.38, 0, lean);
+          body.add(sm);
+        }
       }
       const n = tail.groups.length;
       tail.groups.forEach((g, i) => {
         const r = lerp(s.tail.r0, s.tail.r1, i / n);
-        add(g, -tail.seg * 0.5, r * 0.85, 0, 0.25 + r * 0.7, 0);
+        const m = makePlate(0.18 + r * 0.75);
+        m.position.set(-tail.seg * 0.5, r * 0.85, 0);
+        m.rotation.z = -lean;
+        g.add(m);
       });
-      const brow = mesh(new THREE.BoxGeometry(hd.skullL * 0.7, 0.08, s.head.w * 0.95), mats.main, hd.skullL * 0.55, s.head.h * 0.36, 0);
-      brow.rotation.z = -0.15;
-      hd.g.add(brow);
+    }
+    function extrasGodzilla(ctx) {
+      const { body, tail, hd, legs, mats, s } = ctx;
+      const glow = (color, emissive, k) => new THREE.MeshPhysicalMaterial({ color, emissive, emissiveIntensity: k, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, flatShading: true, side: THREE.DoubleSide });
+      const plate = glow(0xffb48a, 0xff3d0a, 1.0);
+      backPlates(ctx, (sz) => mesh(leafGeo(sz * 0.7, sz * 1.1), plate), 0.3);
+      const lg = s.legs[0];
+      const legL = (lg.y - lg.footH) / (Math.cos(lg.a1) + Math.cos(lg.a1 + lg.a2));
+      for (const l of legs) {
+        const t = ellipsoid(lg.thick * 1.55, legL * 0.55, lg.thick * 1.4, mats.main, 12);
+        t.position.y = -legL * 0.35;
+        l.hip.add(t);
+      }
+      const { L, H, W } = s.body;
+      for (let i = 0; i < 7; i++) {
+        const x = lerp(L * 0.36, -L * 0.3, i / 6);
+        const nx = x / (L / 2), ry = (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx));
+        const band = ellipsoid(0.07, 0.05, W * 0.32 * (1 - nx * nx * 0.5), mats.belly, 10);
+        band.position.set(x, -ry * 0.97, 0);
+        body.add(band);
+      }
+      for (const sgn of [-1, 1]) {
+        const b = mesh(new THREE.BoxGeometry(hd.skullL * 0.55, 0.09, s.head.w * 0.3), mats.main, hd.skullL * 0.6, s.head.h * 0.33, sgn * s.head.w * 0.33);
+        b.rotation.set(sgn * 0.25, 0, -0.18);
+        hd.g.add(b);
+      }
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff8a5a, emissive: 0xff2a00, emissiveIntensity: 1.3, roughness: 0.3 });
+      for (const e of hd.eyes) { e.material = eyeMat; e.children[0].scale.set(0.45, 1.3, 1); }
+      const fire = new THREE.MeshStandardMaterial({ color: 0xffa060, emissive: 0xff4a10, emissiveIntensity: 1.6 });
+      const mouth = ellipsoid(hd.snoutL * 0.45, s.head.h * 0.08, s.head.w * 0.3, fire, 10);
+      mouth.position.set(hd.skullL + hd.snoutL * 0.35, -s.head.h * 0.26, 0);
+      hd.g.add(mouth);
+      for (let i = -1; i <= 1; i++) {
+        const c = mesh(new THREE.ConeGeometry(0.12, 0.5, 5), plate, -0.15, 0.05, i * 0.1);
+        c.rotation.z = Math.PI / 2 + i * 0.3;
+        tail.end.add(c);
+      }
+    }
+    // Dragon king: four legs, bat wings with gold bones, back-swept horns, a spine ridge and a spade on the tail.
+    function extrasDragon({ body, neck, tail, hd, mats, s }) {
+      const { L, H, W } = s.body;
+      const memb = new THREE.MeshStandardMaterial({ color: mats.main.color.clone().lerp(mats.accent.color, 0.35), roughness: 0.55, flatShading: true, side: THREE.DoubleSide });
+      const bone = (parent, [ax, ay], [bx, by], r) => {
+        const len = Math.hypot(bx - ax, by - ay);
+        const m = mesh(new THREE.CylinderGeometry(r * 0.55, r, len, 6), mats.accent, (ax + bx) / 2, (ay + by) / 2, 0);
+        m.rotation.z = Math.atan2(by - ay, bx - ax) - Math.PI / 2;
+        parent.add(m);
+      };
+      const root = [0.3, 0], elbow = [-0.2, 1.7], tips = [[-2.3, 2.5], [-2.45, 1.5], [-2.05, 0.6], [-1.2, 0]];
+      for (const sgn of [-1, 1]) {
+        const wing = new THREE.Group();
+        wing.position.set(L * 0.18, H * 0.38, sgn * W * 0.3);
+        wing.rotation.set(sgn * 0.85, 0, 0.1);
+        const sh = new THREE.Shape();
+        sh.moveTo(...root);
+        sh.lineTo(...elbow);
+        sh.lineTo(...tips[0]);
+        // Scalloped trailing edge: each curve between finger tips bends in toward the wing root.
+        for (let i = 1; i < tips.length; i++) {
+          const [ax, ay] = tips[i - 1], [bx, by] = tips[i];
+          const mx = (ax + bx) / 2, my = (ay + by) / 2;
+          sh.quadraticCurveTo(mx + (-0.6 - mx) * 0.3, my + (1.0 - my) * 0.3, bx, by);
+        }
+        sh.lineTo(...root);
+        wing.add(mesh(new THREE.ShapeGeometry(sh, 6), memb));
+        bone(wing, root, elbow, 0.1);
+        for (const t of tips.slice(0, 3)) bone(wing, elbow, t, 0.06);
+        const claw = mesh(new THREE.ConeGeometry(0.07, 0.3, 6), mats.claw, elbow[0], elbow[1] + 0.12, 0);
+        wing.add(claw);
+        body.add(wing);
+      }
+      for (const sgn of [-1, 1]) {
+        const horn = mesh(new THREE.ConeGeometry(0.09, 0.85, 6), mats.accent, hd.skullL * 0.12, s.head.h * 0.42, sgn * s.head.w * 0.3);
+        horn.rotation.set(sgn * 0.3, 0, 1.15);
+        hd.g.add(horn);
+        const cheek = mesh(new THREE.ConeGeometry(0.05, 0.3, 5), mats.accent, hd.skullL * 0.2, -s.head.h * 0.1, sgn * s.head.w * 0.5);
+        cheek.rotation.set(sgn * 1.2, 0, 1.2);
+        hd.g.add(cheek);
+      }
+      const spike = (parent, x, y, r) => {
+        const m = mesh(new THREE.ConeGeometry(r * 0.45, r * 1.6, 5), mats.accent, x, y, 0);
+        m.rotation.z = 0.45;
+        parent.add(m);
+      };
+      neck.groups.forEach((g, i) => spike(g, neck.seg * 0.5, lerp(s.neck.r0, s.neck.r1, i / neck.groups.length) * 0.9, 0.22));
+      for (let x = L * 0.38; x > -L * 0.45; x -= 0.45) {
+        const nx = x / (L / 2);
+        spike(body, x, (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.05, 0.28);
+      }
+      tail.groups.forEach((g, i) => {
+        const r = lerp(s.tail.r0, s.tail.r1, i / tail.groups.length);
+        spike(g, -tail.seg * 0.5, r * 0.9, 0.1 + r * 0.3);
+      });
+      const spade = mesh(new THREE.OctahedronGeometry(0.4), mats.accent, -0.3, 0, 0);
+      spade.scale.set(1.2, 0.12, 0.8);
+      tail.end.add(spade);
     }
     function extrasAnkylosaurus({ body, hd, tail, mats, s }) {
       const { L, H, W } = s.body;
@@ -831,28 +931,31 @@
       return { ...ctx, def };
     }
 
-    // Piece → dinosaur, from the hand-written legend: king T-rex, queen Godzilla, rook Triceratops,
+    // Piece → dinosaur, from the hand-written legend: king dragon, queen Godzilla, rook Triceratops,
     // bishop Ankylosaurus, knight Velociraptor (big, plumed tail), pawn Velociraptor. Specs match dino-3d.
     const DEFS = {
       k: {
-        id: 'trex', sound: 'roar',
+        id: 'dragon', sound: 'roar',
         spec: {
-          body: { L: 4.6, H: 2.3, W: 1.9, y: 3.1, tilt: 0 },
-          neck: { count: 4, length: 1.7, r0: 0.75, r1: 0.5, pitch0: 30 * DEG, bend: -12 * DEG, attach: [1.85, 0.35] },
-          head: { len: 1.7, h: 1.0, w: 0.85, snout: 0.55, taper: 0.6, teeth: true, eye: 0.09, pitch: 0 },
-          tail: { count: 9, length: 5.5, r0: 0.85, r1: 0.06, pitch0: 8 * DEG, bend: -1.5 * DEG, attach: [-1.85, 0.1] },
-          legs: [{ x: -0.9, y: 2.6, z: 0.75, thick: 0.42, a1: 25 * DEG, a2: -50 * DEG, footH: 0.3, toes: 3 }],
-          arms: [{ x: 1.5, y: -0.3, z: 0.7, len: 0.9, thick: 0.12, a1: 30 * DEG, a2: -40 * DEG }],
+          body: { L: 3.6, H: 1.9, W: 1.8, y: 2.6, tilt: 12 * DEG },
+          neck: { count: 5, length: 2.4, r0: 0.6, r1: 0.38, pitch0: 45 * DEG, bend: -7 * DEG, attach: [1.6, 0.3] },
+          head: { len: 1.5, h: 0.65, w: 0.62, snout: 0.55, taper: 0.55, teeth: true, eye: 0.07, pitch: -22 * DEG },
+          tail: { count: 10, length: 6.0, r0: 0.6, r1: 0.05, pitch0: -4 * DEG, bend: 1.5 * DEG, attach: [-1.7, 0.1] },
+          legs: [
+            { x: -1.0, y: 2.2, z: 0.7, thick: 0.36, a1: 20 * DEG, a2: -40 * DEG, footH: 0.25, toes: 3 },
+            { x: 1.1, y: 2.3, z: 0.65, thick: 0.3, a1: 5 * DEG, a2: -12 * DEG, footH: 0.22, toes: 3, fore: true },
+          ],
         },
+        extras: extrasDragon,
       },
       q: {
         id: 'godzilla', sound: 'roar',
         spec: {
           body: { L: 3.4, H: 2.7, W: 2.4, y: 3.4, tilt: 55 * DEG },
           neck: { count: 2, length: 0.8, r0: 0.95, r1: 0.75, pitch0: -30 * DEG, bend: -5 * DEG, attach: [1.35, 0.35] },
-          head: { len: 1.35, h: 0.8, w: 0.8, snout: 0.45, taper: 0.8, teeth: true, eye: 0.07, pitch: -55 * DEG },
-          tail: { count: 10, length: 7.0, r0: 0.9, r1: 0.1, pitch0: 30 * DEG, bend: 2.5 * DEG, attach: [-1.4, -0.25] },
-          legs: [{ x: -0.25, y: 2.4, z: 0.85, thick: 0.6, a1: 15 * DEG, a2: -30 * DEG, footH: 0.35, toes: 3 }],
+          head: { len: 1.35, h: 0.8, w: 0.8, snout: 0.45, taper: 0.8, teeth: true, eye: 0.075, pitch: -58 * DEG },
+          tail: { count: 12, length: 8.5, r0: 1.0, r1: 0.07, pitch0: 30 * DEG, bend: 2.5 * DEG, attach: [-1.4, -0.25] },
+          legs: [{ x: -0.25, y: 2.4, z: 0.85, thick: 0.62, a1: 15 * DEG, a2: -30 * DEG, footH: 0.35, toes: 3 }],
           arms: [{ x: 0.9, y: -0.6, z: 1.0, len: 1.2, thick: 0.2, a1: -15 * DEG, a2: -35 * DEG }],
         },
         extras: extrasGodzilla,
@@ -911,7 +1014,7 @@
       },
     };
     const NAMES = {
-      k: { piece: 'מלך', dino: 'טירנוזאורוס רקס' },
+      k: { piece: 'מלך', dino: 'דרקון' },
       q: { piece: 'מלכה', dino: 'גודזילה' },
       r: { piece: 'צריח', dino: 'טריצרטופס' },
       b: { piece: 'רץ', dino: 'אנקילוזאורוס' },
@@ -1629,9 +1732,9 @@
         jobs.push((async () => {
           const from = e.group.position.clone();
           await turnTo(e, Math.atan2(-dirV.z, dirV.x), 0.32);
-          const jump = m.piece.t === 'n';
+          const jump = m.piece.t === 'n', dragon = m.piece.t === 'k';
           const dist = dirV.length();
-          const stop = from.clone().lerp(to, clamp(1 - 0.55 / dist, 0, 1));
+          const stop = from.clone().lerp(to, clamp(1 - (dragon ? 1.25 : 0.55) / dist, 0, 1));
           e.walk = jump ? 0.3 : 1;
           await tween(jump ? 0.6 : clamp(0.3 * dist, 0.35, 1.4), jump ? easeInOut : linear, (k) => {
             e.group.position.lerpVectors(from, stop, k);
@@ -1640,11 +1743,13 @@
           e.walk = 0;
           e.open = 0.55; e.lift = 0.25;
           voice(DEFS[m.piece.t].sound, 0.45);
+          const unburn = dragon ? await breatheFire(e, victim) : null;
           await tween(0.18, easeOut, (k) => { e.group.position.lerpVectors(stop, to, k * 0.5); });
           const ko = knockOut(victim, dirV, after);
           await tween(0.3, easeInOut, (k) => { e.group.position.lerpVectors(stop, to, 0.5 + k * 0.5); });
           e.open = 0; e.lift = 0;
           await ko;
+          if (unburn) unburn();
         })());
       } else {
         jobs.push(walkTo(e, m.to, m.piece.t === 'n'));
@@ -1652,6 +1757,93 @@
       await Promise.all(jobs);
       if (m.promo) await promoteFx(e, m.promo);
       await turnTo(e, FACE[m.piece.c], 0.35);
+    }
+
+    // Dragon fire: additive flame sprites stream from the king's mouth to the victim, an orange light flickers on it and
+    // it chars. Returns a function that puts back the victim's own materials.
+    let flameTex = null;
+    function fireSound(dur) {
+      if (muted) return;
+      const ctx = audio(), t0 = ctx.currentTime;
+      const n = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+      n.buffer = noiseBuffer(ctx, dur + 0.3);
+      f.type = 'bandpass'; f.Q.value = 0.7;
+      f.frequency.setValueAtTime(300, t0); f.frequency.linearRampToValueAtTime(1100, t0 + 0.25); f.frequency.exponentialRampToValueAtTime(250, t0 + dur + 0.3);
+      n.connect(f).connect(env(ctx, t0, 0.5, 0.08, dur + 0.3));
+      n.start(t0);
+    }
+    async function breatheFire(e, victim, dur = 1.0) {
+      if (!flameTex) {
+        flameTex = canvasTex(64, 64, (g, w, h) => {
+          const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+          gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+          g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        });
+      }
+      const d = e.d, hs = d.def.spec.head;
+      const mouthL = new THREE.Vector3(d.hd.skullL + d.hd.snoutL * 0.9, -hs.h * 0.15, 0);
+      const target = victim.group.position.clone().setY(0.3);
+      e.group.updateWorldMatrix(true, true);
+      const light = new THREE.PointLight(0xff7a2a, 0, 3.5, 2);
+      light.position.copy(target).setY(0.6);
+      scene.add(light);
+      const char = new THREE.Color(0x1a0d06), hot = new THREE.Color(0xff4a10);
+      const burn = [];
+      victim.d.root.traverse((o) => {
+        if (!o.isMesh) return;
+        const m = o.material.clone();
+        burn.push({ o, m0: o.material, m, c0: m.color ? m.color.clone() : null });
+        o.material = m;
+      });
+      const cYellow = new THREE.Color(0xfff0a0), cOrange = new THREE.Color(0xff6a1a), cRed = new THREE.Color(0x8a1a05);
+      const parts = [];
+      e.open = 0.75;
+      fireSound(dur);
+      let last = 0, acc = 0;
+      const total = dur + 0.5;
+      await tween(total, linear, (k) => {
+        const t = k * total, dt = t - last;
+        last = t;
+        const mouth = d.hd.g.localToWorld(mouthL.clone());
+        if (t < dur) {
+          acc += dt * 80;
+          const dir = target.clone().sub(mouth);
+          const speed = dir.length() / 0.4;
+          dir.normalize();
+          while (acc >= 1) {
+            acc--;
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, color: cYellow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+            sp.position.copy(mouth);
+            sp.userData.v = dir.clone().multiplyScalar(speed * (0.8 + Math.random() * 0.4)).add(new THREE.Vector3((Math.random() - 0.5) * 0.5, (Math.random() - 0.3) * 0.4, (Math.random() - 0.5) * 0.5));
+            sp.userData.age = 0;
+            sp.userData.life = 0.45 + Math.random() * 0.2;
+            scene.add(sp);
+            parts.push(sp);
+          }
+        }
+        for (let i = parts.length - 1; i >= 0; i--) {
+          const sp = parts[i], u = sp.userData;
+          u.age += dt;
+          const a = u.age / u.life;
+          if (a >= 1) { scene.remove(sp); sp.material.dispose(); parts.splice(i, 1); continue; }
+          sp.position.addScaledVector(u.v, dt);
+          u.v.multiplyScalar(1 - dt * 1.5);
+          u.v.y += dt * 0.8;
+          sp.scale.setScalar(0.08 + a * 0.4);
+          sp.material.color.lerpColors(a < 0.4 ? cYellow : cOrange, a < 0.4 ? cOrange : cRed, a < 0.4 ? a / 0.4 : (a - 0.4) / 0.6);
+          sp.material.opacity = 1 - a;
+        }
+        const f = clamp(t / dur, 0, 1);
+        light.intensity = t < dur ? 3 + Math.random() * 2 : 5 * (1 - (t - dur) / 0.5);
+        for (const b of burn) {
+          if (b.c0) b.m.color.lerpColors(b.c0, char, f * 0.85);
+          if (b.m.emissive) { b.m.emissive.copy(hot); b.m.emissiveIntensity = (t < dur ? 0.5 + Math.random() * 0.3 : 0.6) * (1 - f * 0.6); }
+        }
+      });
+      for (const sp of parts) { scene.remove(sp); sp.material.dispose(); }
+      scene.remove(light);
+      light.dispose();
+      return () => { for (const b of burn) { b.o.material = b.m0; b.m.dispose(); } };
     }
 
     const sparkGeo = new THREE.OctahedronGeometry(0.05);
