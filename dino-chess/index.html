@@ -695,26 +695,41 @@
         g.add(mesh(new THREE.SphereGeometry(s.neck.r0 * (1.25 - i * 0.12), 8, 6), mats.belly, s.neck.length / s.neck.count * 0.4, 0, 0));
       });
     }
-    function extrasSpinosaurus({ body, mats, s }) {
-      const { L, H } = s.body;
-      const half = L * 0.47, peak = 2.5;
+    // Godzilla: upright kaiju with three rows of jagged dorsal plates from the shoulders down the tail. The plates use their
+    // own glowing blue material, so restyle() does not swap them to gold.
+    function plateGeo(w, h) {
       const sh = new THREE.Shape();
-      sh.moveTo(-half, -0.3);
-      const N = 24;
-      for (let i = 0; i <= N; i++) {
-        const t = i / N;
-        const x = -half + t * 2 * half;
-        const env = Math.pow(Math.sin(Math.PI * t), 0.8) * peak;
-        const jag = (i % 2 ? 0.12 : 0) * env;
-        sh.lineTo(x, env + jag);
-      }
-      sh.lineTo(half, -0.3);
+      const pts = [[-0.5, 0], [-0.45, 0.35], [-0.22, 0.4], [-0.3, 0.7], [-0.08, 0.72], [0, 1], [0.08, 0.72], [0.3, 0.7], [0.22, 0.4], [0.45, 0.35], [0.5, 0]];
+      sh.moveTo(pts[0][0] * w, 0);
+      for (const [x, y] of pts.slice(1)) sh.lineTo(x * w, y * h);
       sh.closePath();
-      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.14, bevelEnabled: false });
-      g.translate(0, 0, -0.07);
-      const sail = mesh(g, mats.accent);
-      sail.position.y = H * 0.5 * 0.7;
-      body.add(sail);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false });
+      g.translate(0, 0, -0.03);
+      return g;
+    }
+    function extrasGodzilla({ body, tail, hd, mats, s }) {
+      const { L, H, W } = s.body;
+      const plate = new THREE.MeshStandardMaterial({ color: 0xbfe6ff, emissive: 0x2a8cff, emissiveIntensity: 0.55, flatShading: true, roughness: 0.4, side: THREE.DoubleSide });
+      const add = (parent, x, y, z, size, lean) => {
+        const m = mesh(plateGeo(size * 0.8, size), plate, x, y, z);
+        m.rotation.x = lean;
+        parent.add(m);
+      };
+      for (let i = 0; i < 6; i++) {
+        const t = i / 5, x = lerp(L * 0.32, -L * 0.42, t);
+        const nx = x / (L / 2), yy = (H / 2) * Math.sqrt(Math.max(0, 1 - nx * nx)) - 0.05;
+        const size = 0.55 + 0.45 * Math.sin(Math.PI * (0.25 + 0.6 * t));
+        add(body, x, yy, 0, size, 0);
+        for (const sgn of [-1, 1]) add(body, x + 0.15, yy - 0.12, sgn * W * 0.14, size * 0.7, sgn * 0.35);
+      }
+      const n = tail.groups.length;
+      tail.groups.forEach((g, i) => {
+        const r = lerp(s.tail.r0, s.tail.r1, i / n);
+        add(g, -tail.seg * 0.5, r * 0.85, 0, 0.25 + r * 0.7, 0);
+      });
+      const brow = mesh(new THREE.BoxGeometry(hd.skullL * 0.7, 0.08, s.head.w * 0.95), mats.main, hd.skullL * 0.55, s.head.h * 0.36, 0);
+      brow.rotation.z = -0.15;
+      hd.g.add(brow);
     }
     function extrasAnkylosaurus({ body, hd, tail, mats, s }) {
       const { L, H, W } = s.body;
@@ -816,7 +831,7 @@
       return { ...ctx, def };
     }
 
-    // Piece → dinosaur, from the hand-written legend: king T-rex, queen Spinosaurus, rook Triceratops,
+    // Piece → dinosaur, from the hand-written legend: king T-rex, queen Godzilla, rook Triceratops,
     // bishop Ankylosaurus, knight Velociraptor (big, plumed tail), pawn Velociraptor. Specs match dino-3d.
     const DEFS = {
       k: {
@@ -831,16 +846,16 @@
         },
       },
       q: {
-        id: 'spino', sound: 'roar',
+        id: 'godzilla', sound: 'roar',
         spec: {
-          body: { L: 5.8, H: 2.3, W: 2.0, y: 2.5, tilt: 0 },
-          neck: { count: 4, length: 2.0, r0: 0.8, r1: 0.5, pitch0: 15 * DEG, bend: -8 * DEG, attach: [2.4, 0.3] },
-          head: { len: 2.1, h: 0.62, w: 0.55, snout: 0.62, taper: 0.55, teeth: true, eye: 0.07, pitch: -3 * DEG },
-          tail: { count: 9, length: 6.5, r0: 0.8, r1: 0.08, pitch0: 0, bend: -1 * DEG, attach: [-2.4, 0.1], tall: 1.7 },
-          legs: [{ x: -1.2, y: 2.0, z: 0.8, thick: 0.4, a1: 20 * DEG, a2: -40 * DEG, footH: 0.3, toes: 3 }],
-          arms: [{ x: 2.0, y: -0.4, z: 0.8, len: 1.5, thick: 0.16, a1: 35 * DEG, a2: -25 * DEG }],
+          body: { L: 3.4, H: 2.7, W: 2.4, y: 3.4, tilt: 55 * DEG },
+          neck: { count: 2, length: 0.8, r0: 0.95, r1: 0.75, pitch0: -30 * DEG, bend: -5 * DEG, attach: [1.35, 0.35] },
+          head: { len: 1.35, h: 0.8, w: 0.8, snout: 0.45, taper: 0.8, teeth: true, eye: 0.07, pitch: -55 * DEG },
+          tail: { count: 10, length: 7.0, r0: 0.9, r1: 0.1, pitch0: 30 * DEG, bend: 2.5 * DEG, attach: [-1.4, -0.25] },
+          legs: [{ x: -0.25, y: 2.4, z: 0.85, thick: 0.6, a1: 15 * DEG, a2: -30 * DEG, footH: 0.35, toes: 3 }],
+          arms: [{ x: 0.9, y: -0.6, z: 1.0, len: 1.2, thick: 0.2, a1: -15 * DEG, a2: -35 * DEG }],
         },
-        extras: extrasSpinosaurus,
+        extras: extrasGodzilla,
       },
       r: {
         id: 'trike', sound: 'honk',
@@ -897,7 +912,7 @@
     };
     const NAMES = {
       k: { piece: 'מלך', dino: 'טירנוזאורוס רקס' },
-      q: { piece: 'מלכה', dino: 'ספינוזאורוס' },
+      q: { piece: 'מלכה', dino: 'גודזילה' },
       r: { piece: 'צריח', dino: 'טריצרטופס' },
       b: { piece: 'רץ', dino: 'אנקילוזאורוס' },
       n: { piece: 'פרש', dino: 'ולוציראפטור' },
